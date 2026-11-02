@@ -6,7 +6,7 @@ An ivory and dusty burgundy portfolio inspired by the pacing of [Manish Kumar’
 
 1. **Home:** quiet two-line introduction over a detailed ASCII hand, floating cards, and crescent.
 2. **Introduction:** the hand disperses into a blinking eye above a word-by-word reveal. Particles remain alive while the visitor pauses.
-3. **Work:** a particle tarot fan sits behind five real project screenshots moving through a perspective wave. The screenshot frames float independently. Scrolling, arrow controls, and named project controls select the foreground project. Project details open in a native dialog.
+3. **Work:** a particle tarot fan sits behind six real project previews moving through a perspective wave. Each project's `cover` selects its preview independently of its detail-gallery `images`. The screenshot frames float independently. Scrolling, arrow controls, and named project controls select the foreground project. Project details open in a native dialog.
 4. **Perspectives:** “Find the pattern. Build the system. Change the perspective.” reveals in depth as orbiting code brackets transform into a three-dimensional camera outline.
 5. **About:** the camera gives way to a quiet symbol that changes with The Maker (code), The Reader (eye), or The Wanderer (compass). Photos reveal and move in parallax alongside the professional bio and experience.
 6. **Connect:** particles regroup as a floating paper plane between AI and Software, followed by contact links and availability.
