@@ -8,9 +8,10 @@ import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
-import { chapters, findProject, interests, profile, projects, type PortfolioProject } from "@/data/portfolio";
+import { chapters, findProject, interests, profile, projects, readingCopy, type PortfolioProject } from "@/data/portfolio";
 import type { ReadingSceneState } from "./ReadingScene";
 import HeroArtwork from "./HeroArtwork";
+import TextMotion from "./TextMotion";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 const ReadingScene = dynamic(() => import("./ReadingScene"), { ssr: false });
@@ -37,6 +38,7 @@ export default function Portfolio() {
   const [soundOn, setSoundOn] = useState(false);
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState("");
+  const textMotion = motion === true;
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -96,9 +98,14 @@ export default function Portfolio() {
   useGSAP(() => {
     if (!motion) { scene.current.phase = 0; return; }
     const media = gsap.matchMedia();
-    gsap.from(".hero-intro .intro-line", { y: 12, opacity: 0, duration: .95, stagger: .09, ease: "power2.out", delay: .1 });
+    gsap.from(".hero-role, .hero-title", { y: 12, opacity: 0, duration: .95, stagger: .09, ease: "power2.out", delay: .1 });
     gsap.utils.toArray<HTMLElement>("[data-reveal]").forEach(element => {
       gsap.from(element, { y: 20, opacity: 0, duration: .8, ease: "power2.out", scrollTrigger: { trigger: element, start: "top 92%", once: true } });
+    });
+    gsap.utils.toArray<HTMLElement>("[data-text-block]").forEach(element => {
+      gsap.timeline({ scrollTrigger: { trigger: element, start: "top 94%", end: "bottom 4%", scrub: .45 } })
+        .fromTo(element, { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: .24, ease: "power2.out" }, 0)
+        .to(element, { y: -22, opacity: 0, duration: .2, ease: "power2.in" }, .8);
     });
     let anchors = { story: 0, work: 0, workEnd: 0, skills: 0, about: 0, connect: 0 };
     const measure = () => {
@@ -122,13 +129,7 @@ export default function Portfolio() {
     ScrollTrigger.create({ start: 0, end: () => ScrollTrigger.maxScroll(window), onUpdate: self => { updatePhase(); scene.current.velocity = gsap.utils.clamp(-1, 1, self.getVelocity() / 2000); }, onRefresh: () => { measure(); updatePhase(); } });
     updatePhase();
     media.add("(min-width: 900px)", () => {
-      gsap.to(".hero-intro", { y: -60, opacity: 0, ease: "none", scrollTrigger: { trigger: home.current, start: "top top", end: "40% top", scrub: .65 } });
       gsap.to(".hero-art-fallback, .hero-bottom", { opacity: 0, ease: "none", scrollTrigger: { trigger: home.current, start: "top top", end: "30% top", scrub: .5 } });
-      const words = gsap.utils.toArray<HTMLElement>(".narrative-word");
-      gsap.fromTo(words, { color: "#c8bfc0" }, { color: "#2d2729", stagger: .055, ease: "none", scrollTrigger: { trigger: "#introduction", start: "top 35%", end: "65% 40%", scrub: .6 } });
-      gsap.fromTo(words, { y: 15, rotationX: 55, opacity: .2, filter: "blur(3px)" }, { y: 0, rotationX: 0, opacity: 1, filter: "blur(0px)", stagger: .025, ease: "none", scrollTrigger: { trigger: "#introduction", start: "top 50%", end: "55% 45%", scrub: .65 } });
-      gsap.fromTo(".narrative-copy", { y: 45, opacity: 0 }, { y: 0, opacity: 1, scrollTrigger: { trigger: "#introduction", start: "top 75%", end: "top 25%", scrub: .6 } });
-      gsap.to(".narrative-copy, .narrative-note", { y: -75, opacity: 0, scrollTrigger: { trigger: "#introduction", start: "65% top", end: "bottom top", scrub: .6 } });
       const planes = gsap.utils.toArray<HTMLElement>(".project-plane");
       const slots = [
         { x: -.77, y: .37, z: 200, ry: 24, rz: -7 },
@@ -160,14 +161,9 @@ export default function Portfolio() {
       draw(projectTrigger.progress);
       gsap.fromTo(".project-spread", { opacity: 0, scale: .7, y: 160, rotationX: 12, rotationY: -14 }, { opacity: 1, scale: 1, y: 0, rotationX: 0, rotationY: 0, scrollTrigger: { trigger: work.current, start: "top 85%", end: "top top", scrub: .8 } });
       gsap.to(".project-spread", { scale: .83, rotationY: 9, opacity: 0, scrollTrigger: { trigger: work.current, start: "bottom bottom", end: "bottom 10%", scrub: .7 } });
-      gsap.fromTo(".work-intro", { y: 35, opacity: 0 }, { y: 0, opacity: 1, scrollTrigger: { trigger: work.current, start: "top 60%", end: "top top", scrub: .65 } });
-      gsap.fromTo(".capability-word", { opacity: .08, x: -60, y: 55, rotationX: -35, filter: "blur(5px)" }, { opacity: 1, x: 0, y: 0, rotationX: 0, filter: "blur(0px)", stagger: .2, scrollTrigger: { trigger: "#perspectives", start: "top 55%", end: "65% 65%", scrub: .8 } });
-      gsap.to(".capability-stage h2, .capability-stage>p", { y: -90, opacity: 0, scrollTrigger: { trigger: "#perspectives", start: "75% top", end: "bottom top", scrub: .65 } });
       gsap.from(".about-visual img", { clipPath: "inset(15% 15% 15% 15%)", opacity: 0, scale: .92, duration: 1.4, stagger: .18, ease: "power3.out", scrollTrigger: { trigger: ".about-visual", start: "top 90%", once: true } });
       gsap.to(".about-portrait", { y: -55, rotation: 1.5, ease: "none", scrollTrigger: { trigger: "#about", start: "top bottom", end: "bottom top", scrub: 1 } });
       gsap.to(".about-memory", { y: 45, rotation: -3, ease: "none", scrollTrigger: { trigger: "#about", start: "top bottom", end: "bottom top", scrub: 1.1 } });
-      gsap.from(".connect-labels span:first-child", { x: -65, opacity: 0, scrollTrigger: { trigger: "#connect", start: "top 65%", end: "top top", scrub: .9 } });
-      gsap.from(".connect-labels span:last-child", { x: 65, opacity: 0, scrollTrigger: { trigger: "#connect", start: "top 65%", end: "top top", scrub: .9 } });
       return () => { planes.forEach(plane => { plane.inert = false; }); };
     });
     let disposed = false;
@@ -178,7 +174,14 @@ export default function Portfolio() {
   useGSAP(() => {
     scene.current.chapter = chapter;
     if (motion && story.current) gsap.fromTo(story.current, { y: 8, opacity: .3 }, { y: 0, opacity: 1, duration: .4, ease: "power2.out" });
-  }, { scope: root, dependencies: [chapter], revertOnUpdate: true });
+    const frame = requestAnimationFrame(() => ScrollTrigger.refresh());
+    return () => cancelAnimationFrame(frame);
+  }, { scope: root, dependencies: [chapter, motion], revertOnUpdate: true });
+
+  useGSAP(() => {
+    if (!motion) return;
+    gsap.fromTo(".project-plane.is-selected [data-project-copy]", { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: .55, stagger: .06, ease: "power2.out" });
+  }, { scope: root, dependencies: [activeIndex, motion], revertOnUpdate: true });
 
   useEffect(() => {
     const element = dialog.current;
@@ -256,45 +259,45 @@ export default function Portfolio() {
       <main>
         <section ref={home} id="home" className="home-section" aria-labelledby="home-title"><div className="home-stage">
           <div className="hero-art-fallback" aria-hidden="true"><HeroArtwork /></div>
-          <div className="hero-intro"><h1 id="home-title"><span className="intro-line">Wai Yee — building digital experiences</span><span className="intro-line">with logic, curiosity & intuition.</span></h1></div>
+          <div className="hero-intro"><TextMotion className="hero-role micro" text={readingCopy.hero.role} motion={textMotion} mode="hero" /><TextMotion as="h1" id="home-title" className="hero-title" text={readingCopy.hero.lines} motion={textMotion} mode="hero" detail="chars" /></div>
           <div className="hero-bottom"><span className="micro">01 — the reading</span><a className="scroll-cue" href="#introduction" onClick={event => navigate(event, "introduction")}><span>scroll to explore</span><ArrowDown size={17} strokeWidth={1} /></a><button type="button" className="stir-particles micro" onClick={() => { scene.current.burst += 1; }} disabled={motion !== true}>stir the particles <span aria-hidden="true">↗</span></button></div>
         </div></section>
 
-        <section id="introduction" className="narrative-section" aria-label="Introduction"><div className="narrative-stage"><p className="narrative-copy">{"I’m an AI graduate and aspiring software engineer, exploring the space between intelligent systems, thoughtful software, and human curiosity. I build with code, make room for intuition, and find new perspectives through tarot, travel, and photography.".split(" ").map((word, index) => <span className="narrative-word" key={index}>{word}{" "}</span>)}</p><p className="narrative-note micro">AI by training. Curious by nature.</p></div></section>
+        <section id="introduction" className="narrative-section" aria-label="Introduction"><div className="narrative-stage"><TextMotion className="narrative-copy" text={readingCopy.introduction.text} motion={textMotion} mode="narrative" trigger="#introduction" detail="words" /><TextMotion className="narrative-note micro" text={readingCopy.introduction.note} motion={textMotion} mode="narrative" trigger="#introduction" /></div></section>
 
         <section ref={work} id="work" className="work-section" aria-labelledby="work-title"><div className="work-stage">
-          <div className="work-intro"><h2 id="work-title">Selected work,<br />drawn from curiosity.</h2><div className="work-current" aria-live="polite"><span className="micro">{projects[activeIndex].number} / {String(projects.length).padStart(2, "0")} — {projects[activeIndex].title}</span></div></div>
+          <div className="work-intro"><TextMotion as="h2" id="work-title" text={readingCopy.work} motion={textMotion} mode="stage" trigger="#work" detail="chars" /><div className="work-current" aria-live="polite"><TextMotion as="span" key={activeIndex} className="micro" text={`${projects[activeIndex].number} / ${String(projects.length).padStart(2, "0")} — ${projects[activeIndex].title}`} motion={textMotion} mode="stage" trigger="#work" /></div></div>
           <div className="project-spread">{projects.map((project, index) => <article id={`project-${project.id}`} key={project.id} className={`project-plane ${activeIndex === index ? "is-selected" : ""}`}><div className="project-surface">
             <button type="button" className="plane-art" aria-label={`View ${project.title} project details`} onClick={event => openProject(project, event.currentTarget)} onMouseMove={tilt} onMouseLeave={event => { event.currentTarget.style.setProperty("--tilt-x", "0deg"); event.currentTarget.style.setProperty("--tilt-y", "0deg"); }}><Image src={project.images[0].src} alt={project.images[0].alt} width={1440} height={900} sizes="(max-width: 700px) 92vw, (max-width: 899px) 46vw, 50vw" loading="lazy" /><span className="plane-open"><ArrowUpRight size={19} strokeWidth={1.3} /></span></button>
-            <div className="plane-caption"><div><h3>{project.title}</h3><p>{project.category}</p></div><button type="button" className="text-link" onClick={event => openProject(project, event.currentTarget)}>view project <ArrowUpRight size={12} /></button></div><p className="mobile-project-summary">{project.summary}</p>
+            <div className="plane-caption"><div><h3 data-project-copy>{project.title}</h3><p data-project-copy>{project.category}</p></div><button type="button" className="text-link" data-project-copy onClick={event => openProject(project, event.currentTarget)}>view project <ArrowUpRight size={12} /></button></div><TextMotion className="mobile-project-summary" text={project.summary} motion={textMotion} />
           </div></article>)}</div>
           <nav className="project-index" aria-label="Select a featured project"><button className="icon-button project-previous" type="button" aria-label="Previous project" disabled={activeIndex === 0} onClick={() => selectProject(activeIndex - 1)}><ArrowLeft size={16} /></button>{projects.map((project, index) => <button type="button" key={project.id} aria-current={activeIndex === index ? "true" : undefined} onClick={() => selectProject(index)}><span className="project-index-number">{project.number}</span>{project.title}</button>)}<button className="icon-button project-next" type="button" aria-label="Next project" disabled={activeIndex === projects.length - 1} onClick={() => selectProject(activeIndex + 1)}><ArrowRight size={16} /></button></nav>
           <span className="work-scroll-note" aria-hidden="true"><ArrowDown size={20} strokeWidth={1} /></span>
         </div></section>
 
-        <section id="perspectives" className="capability-section" aria-label="Areas of interest"><div className="capability-stage"><span className="micro">different tools. the same curiosity.</span><h2><span className="capability-word">Artificial intelligence.</span><span className="capability-word">Software engineering.</span><span className="capability-word">Human curiosity.</span></h2><p>Models, systems, and the ideas that connect them.</p></div></section>
+        <section id="perspectives" className="capability-section" aria-label="Areas of interest"><div className="capability-stage"><TextMotion as="span" className="micro" text={readingCopy.perspectives.kicker} motion={textMotion} mode="stage" trigger="#perspectives" /><TextMotion as="h2" text={readingCopy.perspectives.lines} motion={textMotion} mode="stage" trigger="#perspectives" detail="words" /><TextMotion text={readingCopy.perspectives.note} motion={textMotion} mode="stage" trigger="#perspectives" /></div></section>
 
         <section id="about" className="about-section section-shell" aria-labelledby="about-title">
-          <div className="section-label" data-reveal><span>the person behind the projects</span><span>Kuala Lumpur, Malaysia</span></div>
+          <div className="section-label"><TextMotion as="span" text={readingCopy.about.kicker} motion={textMotion} /><TextMotion as="span" text="Kuala Lumpur, Malaysia" motion={textMotion} /></div>
           <div className="about-layout"><div className="about-copy">
-            <h2 id="about-title" data-reveal>A little about me.</h2>
-            <p className="about-introduction" data-reveal>I’m a First Class AI graduate from Taylor’s University, drawn to building production-ready AI and software that solves real problems. My recent work with TNG Digital’s Applied AI team took me into computer vision and eKYC systems—from document and landmark detection to training, evaluating, and optimising models.</p>
-            <div className="chapter-tabs" role="tablist" aria-label="Different sides of Wai Yee" data-reveal>{chapters.map((item, index) => <button type="button" role="tab" key={item.id} id={`tab-${item.id}`} aria-controls="personal-story" aria-selected={chapter === index} onClick={() => setChapter(index)} onKeyDown={event => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return; event.preventDefault(); const next = event.key === "Home" ? 0 : event.key === "End" ? 2 : (chapter + (event.key === "ArrowRight" ? 1 : 2)) % 3; setChapter(next); document.getElementById(`tab-${chapters[next].id}`)?.focus(); }}>{item.label}</button>)}</div>
-            <div ref={story} className="personal-story" role="tabpanel" id="personal-story" aria-labelledby={`tab-${chapters[chapter].id}`}><h3>{chapters[chapter].subtitle}</h3><p>{chapters[chapter].text}</p></div>
+            <TextMotion as="h2" id="about-title" text={readingCopy.about.title} motion={textMotion} detail="words" />
+            <TextMotion className="about-introduction" text={readingCopy.about.text} motion={textMotion} detail="words" />
+            <div className="chapter-tabs" role="tablist" aria-label="Different sides of Wai Yee" data-text-block>{chapters.map((item, index) => <button type="button" role="tab" key={item.id} id={`tab-${item.id}`} aria-controls="personal-story" aria-selected={chapter === index} onClick={() => setChapter(index)} onKeyDown={event => { if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return; event.preventDefault(); const next = event.key === "Home" ? 0 : event.key === "End" ? 2 : (chapter + (event.key === "ArrowRight" ? 1 : 2)) % 3; setChapter(next); document.getElementById(`tab-${chapters[next].id}`)?.focus(); }}>{item.label}</button>)}</div>
+            <div ref={story} key={chapters[chapter].id} className="personal-story" role="tabpanel" id="personal-story" aria-labelledby={`tab-${chapters[chapter].id}`}><TextMotion as="h3" text={chapters[chapter].subtitle} motion={textMotion} /><TextMotion text={chapters[chapter].text} motion={textMotion} detail="words" /></div>
             <noscript><p>I also enjoy tarot reading, travel, and photography—other ways to stay curious and see from a different perspective.</p></noscript>
-            <a className="text-link about-resume" href="/Resume.pdf" target="_blank" rel="noreferrer">Read my résumé <ArrowUpRight size={14} /></a>
+            <a className="text-link about-resume" href="/Resume.pdf" target="_blank" rel="noreferrer" data-text-block>Read my résumé <ArrowUpRight size={14} /></a>
           </div><div className="about-visual" data-reveal>
-            <figure className="about-portrait"><Image src="/profile pic.jpeg" alt="Wai Yee at graduation, holding a bouquet beside a lake" width={800} height={800} sizes="(max-width: 700px) 72vw, 31vw" /><figcaption>Wai Yee, beyond the screen.</figcaption></figure>
-            <figure className="about-memory"><Image src="/grp-photo/1-twinkle.jpg" alt="The Twinkle team together at a hackathon" width={1200} height={800} sizes="(max-width: 700px) 45vw, 20vw" /><figcaption>Making things, together.</figcaption></figure>
+            <figure className="about-portrait"><Image src="/profile pic.jpeg" alt="Wai Yee at graduation, holding a bouquet beside a lake" width={800} height={800} sizes="(max-width: 700px) 72vw, 31vw" /><figcaption><TextMotion as="span" text="A face behind the pixels." motion={textMotion} /></figcaption></figure>
+            <figure className="about-memory"><Image src="/grp-photo/1-twinkle.jpg" alt="The Twinkle team together at a hackathon" width={1200} height={800} sizes="(max-width: 700px) 45vw, 20vw" /><figcaption><TextMotion as="span" text="Good ideas rarely happen alone." motion={textMotion} /></figcaption></figure>
           </div></div>
           <div className="experience-grid">
-            <article data-reveal><div className="experience-top"><span className="micro">01 / foundation</span><span className="micro">2026</span></div><h3>{profile.university}</h3><p className="experience-role">{profile.degree}</p><p className="experience-description">{profile.honours} · CGPA {profile.cgpa}<br />Dean’s List every semester.</p></article>
-            <article data-reveal><div className="experience-top"><span className="micro">02 / in practice</span><span className="micro">Apr — Oct 2026</span></div><h3>TNG Digital</h3><p className="experience-role">AI Engineering Intern · Applied AI</p><p className="experience-description">Computer vision and eKYC systems, including document detection, classification, landmark detection, and model training, evaluation, and optimisation.</p></article>
+            <article><div className="experience-top"><TextMotion as="span" className="micro" text="01 / foundation" motion={textMotion} /><TextMotion as="span" className="micro" text="2026" motion={textMotion} /></div><TextMotion as="h3" text={profile.university} motion={textMotion} /><TextMotion className="experience-role" text={profile.degree} motion={textMotion} /><TextMotion className="experience-description" text={[`${profile.honours} · CGPA ${profile.cgpa}`, "Dean’s List every semester."]} motion={textMotion} /></article>
+            <article><div className="experience-top"><TextMotion as="span" className="micro" text="02 / in practice" motion={textMotion} /><TextMotion as="span" className="micro" text="Apr — Oct 2026" motion={textMotion} /></div><TextMotion as="h3" text="TNG Digital" motion={textMotion} /><TextMotion className="experience-role" text="AI Engineering Intern · Applied AI" motion={textMotion} /><TextMotion className="experience-description" text="Computer vision and eKYC systems, including document detection, classification, landmark detection, and model training, evaluation, and optimisation." motion={textMotion} /></article>
           </div>
-          <div className="interests-row" data-reveal><span className="micro">currently drawn to</span><p>{interests.map((interest, index) => <span key={interest}>{index > 0 && <span className="interest-divider" aria-hidden="true"> / </span>}{interest}</span>)}</p></div>
+          <div className="interests-row"><TextMotion as="span" className="micro" text="questions I keep coming back to" motion={textMotion} /><TextMotion text={interests.join(" · ")} motion={textMotion} /></div>
         </section>
 
-        <section id="connect" className="connect-section" aria-labelledby="connect-title"><div className="contact-stage"><p className="contact-kicker micro">the next chapter</p><h2 id="connect-title" className="connect-labels"><span>AI.</span><span>Software.</span></h2><div className="contact-invitation"><p>Let’s build something worthwhile.</p><p className="micro">Open to full-time AI, software, backend & R&D roles.<br />{profile.availability} · remote or hybrid</p><button type="button" className="copy-email-button" onClick={copyEmail}>{copied ? "email copied" : "copy email"}{copied ? <Check size={12} /> : <Copy size={12} />}</button><a className="contact-address" href={`mailto:${profile.email}`}>{profile.email}</a></div><div className="contact-socials"><a href={profile.github} target="_blank" rel="noreferrer">github <ArrowUpRight size={12} /></a><a href={profile.linkedin} target="_blank" rel="noreferrer">linkedin <ArrowUpRight size={12} /></a><a href="/Resume.pdf" target="_blank" rel="noreferrer">résumé <ArrowUpRight size={12} /></a><a href={`mailto:${profile.email}`}>say hello <ArrowUpRight size={12} /></a></div><footer className="site-footer"><span>© 2026 Lee Wai Yee</span><span>{profile.location}</span></footer></div></section>
+        <section id="connect" className="connect-section" aria-labelledby="connect-title"><div className="contact-stage"><TextMotion className="contact-kicker micro" text={readingCopy.connect.kicker} motion={textMotion} mode="stage" trigger="#connect" /><h2 id="connect-title" className="connect-labels"><TextMotion as="span" text="AI." motion={textMotion} mode="stage" trigger="#connect" /><TextMotion as="span" text="Software." motion={textMotion} mode="stage" trigger="#connect" /></h2><div className="contact-invitation"><TextMotion text={readingCopy.connect.invitation} motion={textMotion} mode="stage" trigger="#connect" /><TextMotion className="micro" text={["Open to full-time AI, software, backend & R&D roles.", `${profile.availability} · remote or hybrid`]} motion={textMotion} mode="stage" trigger="#connect" /><button type="button" className="copy-email-button" onClick={copyEmail}>{copied ? "email copied" : "copy email"}{copied ? <Check size={12} /> : <Copy size={12} />}</button><a className="contact-address" href={`mailto:${profile.email}`}>{profile.email}</a></div><div className="contact-socials" data-text-block><a href={profile.github} target="_blank" rel="noreferrer">github <ArrowUpRight size={12} /></a><a href={profile.linkedin} target="_blank" rel="noreferrer">linkedin <ArrowUpRight size={12} /></a><a href="/Resume.pdf" target="_blank" rel="noreferrer">résumé <ArrowUpRight size={12} /></a><a href={`mailto:${profile.email}`}>say hello <ArrowUpRight size={12} /></a></div><footer className="site-footer"><TextMotion as="span" text="© 2026 Lee Wai Yee" motion={textMotion} mode="stage" trigger="#connect" /><TextMotion as="span" text={profile.location} motion={textMotion} mode="stage" trigger="#connect" /></footer></div></section>
       </main>
       <div className="experience-controls"><button type="button" onClick={toggleMotion} aria-pressed={motion === true}>motion {motion === false ? "reduced" : "on"}</button><span aria-hidden="true">/</span><button type="button" onClick={() => void toggleSound()} aria-pressed={soundOn}>{soundOn ? <Volume2 size={12} /> : <VolumeX size={12} />}sound {soundOn ? "on" : "off"}</button></div>
       <div className="sr-only" role="status">{status}</div>

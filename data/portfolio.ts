@@ -27,6 +27,32 @@ export const profile = {
   availability: "Available from November 2026",
 };
 
+export const readingCopy = {
+  hero: {
+    role: "AI graduate / aspiring software engineer",
+    lines: ["Wai Yee — I look for the pattern,", "then build something from it."],
+  },
+  introduction: {
+    text: "I look for patterns—in data, in a tarot spread, through a camera lens. I’m an AI graduate and aspiring software engineer. My favourite part is making sense of a messy problem, then building something useful.",
+    note: "a little observation. a lot of iteration.",
+  },
+  work: ["From “what if”", "to “it works”."],
+  perspectives: {
+    kicker: "three ways I approach a problem",
+    lines: ["Find the pattern.", "Build the system.", "Change the perspective."],
+    note: "AI to spot the signal. Software to make it useful. Perspective to ask a better question.",
+  },
+  about: {
+    kicker: "beyond the work",
+    title: "More than what I build.",
+    text: "I’m a First Class AI graduate from Taylor’s University. At TNG Digital, I worked with the Applied AI team on computer vision and eKYC: teaching models to detect documents and landmarks, then testing and refining what they could see. I’m looking for the next engineering challenge—and a team to build with.",
+  },
+  connect: {
+    kicker: "there’s always another chapter",
+    invitation: "Let’s give the next idea somewhere to go.",
+  },
+} as const;
+
 export const projects: PortfolioProject[] = [
   {
     id: "twinkle", title: "Twinkle", number: "01", arcana: "XVII · The Star",
@@ -107,16 +133,16 @@ export const projects: PortfolioProject[] = [
 
 export const chapters = [
   {
-    id: "builder", label: "The Builder", subtitle: "Code, AI & the possibilities in between",
-    text: "I’m a recent AI graduate drawn to the space between an idea and something that works in the real world. My interests span computer vision, LLMs, AI agents, backend development, and the engineering that brings them together.",
+    id: "builder", label: "The Maker", subtitle: "From a question to a working system.",
+    text: "A good prototype starts a conversation. I like following it into the details: how the model behaves, how the backend fits together, and what makes the whole thing dependable. Computer vision, LLMs, AI agents, and software engineering give me plenty of questions to keep working on.",
   },
   {
-    id: "reader", label: "The Reader", subtitle: "A little space for intuition",
-    text: "Away from the technical side of things, I enjoy tarot reading. The images and stories offer a different kind of perspective—a little space to reflect, ask questions, and stay curious.",
+    id: "reader", label: "The Reader", subtitle: "Another way to read the patterns.",
+    text: "Tarot makes room for a different kind of question. A spread brings images, symbols, and stories into focus; I enjoy the pause it creates to reflect, notice connections, and consider another possibility.",
   },
   {
-    id: "wanderer", label: "The Wanderer", subtitle: "New places, different perspectives",
-    text: "Travel and photography are the other ways I explore. I like having a reason to slow down, notice the details, and see things from a different angle. That curiosity follows me back to the things I build.",
+    id: "wanderer", label: "The Wanderer", subtitle: "A wider world. A closer look.",
+    text: "A new place changes what I notice. A camera gives me a reason to stay with it—the light, the quiet detail, the story just outside the frame. Travel and photography remind me how much there is to see when I stop assuming I already know.",
   },
 ] as const;
 
