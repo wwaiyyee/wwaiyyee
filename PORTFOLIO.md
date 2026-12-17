@@ -4,6 +4,7 @@ An ivory and dusty burgundy portfolio inspired by the pacing of [Manish Kumar’
 
 ## Page flow
 
+0. **Welcome:** a minimal ivory entry screen with a burgundy glyph crescent, a short greeting, and separate choices to enter with or without sound. The scene prepares behind it before the portfolio fades in.
 1. **Home:** quiet two-line introduction over a detailed ASCII hand, floating cards, and crescent.
 2. **Introduction:** the hand disperses into a blinking eye above a word-by-word reveal. Particles remain alive while the visitor pauses.
 3. **Work:** a particle tarot fan sits behind six real project previews moving through a perspective wave. Each project's `cover` selects its preview independently of its detail-gallery `images`. The screenshot frames float independently. Scrolling, arrow controls, and named project controls select the foreground project. Project details open in a native dialog.
@@ -36,6 +37,8 @@ The navigation retains Home, About, Work, and Connect. About appears after Work 
 | `components/reading/Portfolio.tsx` | Semantic page, dialogs, controls, scroll choreography |
 | `components/reading/TextMotion.tsx` | Responsive, accessible text splitting and reversible scroll entrances / holds / exits |
 | `components/reading/ReadingScene.tsx` | Live particle shaders, cursor and tap response, shape choreography, WebGL lifecycle |
+| `components/reading/scrollJourney.ts` | Section timing, eased camera stops, frame-independent damping, and overlapping chapter visibility |
+| `components/reading/IntroScreen.tsx` | Welcome/loading screen, sound choices, keyboard focus, and entry transition |
 | `components/reading/particleGeometry.ts` | Source sampling, six independently generated 3D morph targets, local glyph atlas |
 | `components/reading/HeroArtwork.tsx` | Static SVG-filtered fallback for reduced motion and unavailable WebGL |
 | `app/portfolio.css` | Layout, typography, palette, responsive and reduced-motion styles |
@@ -71,3 +74,32 @@ The current copy connects pattern recognition in AI, tarot, and photography. The
 Text animation uses a single entrance / hold / exit timeline per passage, with character reveals for the hero and work heading, word reveals for the introduction and bio, and line reveals for supporting text. Desktop work and perspective headings stay readable for their full sticky section. Smaller screens use the text's own viewport position. Navigation and persistent controls remain available throughout.
 
 Verified: production build, TypeScript, clean runtime logs, complete accessible text labels, keyboard chapter switching, responsive re-splitting at 390px and 768px, and restored text when scrolling backwards. Reduced motion removes every text mask and restores the complete original phrases. Review screenshots and scroll-capture frames are saved in `docs/redesign/editorial-text/`.
+
+## Camera journey and project-card selection
+
+The original hand-and-cards hero, editorial copy, layout, ivory paper, burgundy ink, and typography are retained. [Nocturnal Dream](https://www.nocturnaldream.com/) informed the continuous perspective-camera journey, cursor parallax, interactive objects, and preparation of shader programs before scrolling. Its public `js/main.js` and `js/modules.js` were reviewed for those interaction patterns; the portfolio's geometry, illustrations, camera route, and implementation are original.
+
+- `ArcanaWorld.ts` places six chapters in one world and moves a perspective camera along a Catmull–Rom route. Objects pass through depth as the visitor scrolls forward or backwards. The camera adds restrained cursor parallax and roll.
+- Every scene component is built from burgundy glyph particles: the original hand, observation lens, six tarot cards, astrolabe, camera, compass, folded paper plane, and their surrounding orbits. The world renders only `THREE.Points`; it contains no meshes, surface materials, rendered lines, sprites, or lights.
+- `particleForms.ts` generates three-dimensional particle attributes for spheres, rings, camera outlines and sparse surfaces, knots, compass needles, and folded triangles. Card fronts and backs are sampled from transparent line-art and lettering masks. Those masks are never rendered as image planes. Individual particles retain depth, gentle idle motion, pointer displacement, and click ripples.
+- Card selection intersects the camera ray with each card's local mathematical bounds, without hidden hit meshes. The selected particle card lifts, moves forward, and flips to reveal its symbol and project name. Selecting it again opens the existing project dialog with the actual screenshots. Named project controls and the Explore button offer keyboard access. Horizontal dragging turns a card; vertical touch scrolling stays native.
+- The card spread adapts to phone and desktop layouts. Reduced motion or unavailable WebGL keeps the existing project list/gallery and static hero. Scene failure does not hide the project content.
+- One renderer and context serve the entire journey. Materials compile before the animated scene becomes ready; neighboring chapters are culled, pixel ratio and mobile frame rate are capped, and resources are released when full motion is disabled. The canvas exposes `data-render-mode="particles-only"`, particle-object counts, camera position, and selected card for inspection.
+
+Validation of the particle revision: all generated geometry has matching, finite position and particle attributes. A Node check of the actual world and camera code (with canvas card sampling stubbed) verifies 43 particle-only objects, valid camera transforms through every chapter, correct picking of every selected card, accessibility of all six cards by ray, and safe repeated cleanup. Chrome displayed the particle hand and folded plane; further live browser checks were interrupted when Chrome's window became unavailable. The earlier interaction revision was checked on desktop and the iPhone 16 preset (393 × 852), including direct card picking, dialogs, Escape/focus return, and reduced motion. TypeScript and the production build pass. This remains a local implementation; no hosting changes were made.
+
+## Smooth chapter handoffs
+
+Section scroll positions map to camera stops with a quintic easing curve, giving each handoff zero velocity and acceleration at its endpoints. A single critically damped follower replaces the repeated per-scroll camera tweens. The work and personal chapters retain their reading pauses. Pointer response, chapter morphing, and scroll-velocity decay use elapsed frame time.
+
+Adjacent particle forms share complementary reveal weights. Outgoing particles disperse and fade while the next form gathers; a group is culled only after it has faded below visibility. The original hand and glyph layers use the same reveal weight as the newer particle forms. ScrollTrigger refreshes after the WebGL-ready layout is applied, keeping camera timing aligned with the responsive section heights. Diagnostic DOM attributes update at 10 Hz rather than every rendered frame.
+
+Validation: monotonic and continuous section timing at 667px, 780px, and 852px viewport heights; matching damping at simulated 30/60/120 fps; forward and reverse movement; complementary fades without a blank handoff; finite camera transforms; reveal uniforms shared by each chapter's particles; and correct selection of all six cards. The world checks stub canvas card sampling and execute the real camera and picking code. The opening hand-to-lens scroll transition was also inspected in Chrome. TypeScript and the production build pass.
+
+## Minimal welcome screen
+
+The initial server-rendered page includes the welcome screen, preventing a flash of the portfolio before hydration. It uses the existing ivory, burgundy, Manrope, and IBM Plex Mono theme. A small crescent is drawn with glyphs. Loading has a subtle status indicator; it does not invent a progress percentage. Entry becomes available after scene preparation and font loading, or after a bounded fallback if preparation is slow or unavailable. Reduced motion bypasses the WebGL wait and removes the decorative movement.
+
+The visitor chooses whether to enable the existing local Web Audio ambience. Audio is created only from that explicit action. The background content is inert during entry, scrolling is locked, keyboard focus stays inside the welcome screen, and focus moves to the main content after the fade. Escape enters silently once ready. Direct project links open their dialog after entry, and a no-JavaScript fallback keeps the content accessible. Reloading shows the welcome screen again.
+
+Validation: TypeScript and the production build pass. Live browser review of this revision was interrupted by native browser-control timeouts; visual appearance and sound playback still need a live review. All changes remain local.

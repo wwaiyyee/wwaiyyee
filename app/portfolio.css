@@ -19,7 +19,30 @@ p,h1,h2,h3,figure,dl,dd { margin:0; }
 img { max-width:100%; height:auto; }
 section[id] { scroll-margin-top:65px; }
 .portfolio { position:relative; overflow:clip; background:var(--paper); }
-.portfolio>main { position:relative; z-index:2; }
+.portfolio-content>main { position:relative; z-index:2; outline:none; }
+.portfolio-content { opacity:1; transition:opacity .9s ease; }
+.portfolio[data-intro=waiting] .portfolio-content { opacity:0; }
+.intro-screen { position:fixed; inset:0; z-index:2000; display:grid; place-items:center; min-height:360px; padding:28px; background:var(--paper); color:var(--ink); opacity:1; outline:none; transition:opacity .7s ease; }
+.intro-content { width:100%; max-width:360px; text-align:center; transform:translateY(-4%); transition:transform .7s cubic-bezier(.22,1,.36,1); }
+.intro-moon { display:block; width:76px; height:73px; margin:0 auto 21px; color:var(--wine); animation:intro-breathe 4s ease-in-out infinite; }
+.intro-name { font-size:8px; color:var(--muted); letter-spacing:.07em; margin-bottom:19px; }
+.intro-content h1 { font-size:clamp(27px,2.5vw,36px); font-weight:400; line-height:1.3; letter-spacing:-1.1px; }
+.intro-enter { display:inline-flex; justify-content:center; align-items:center; gap:11px; min-height:42px; padding:11px 18px; margin-top:30px; background:var(--wine); color:var(--paper); font-size:11px; line-height:1.5; transition:background .2s, opacity .3s; }
+.intro-enter:hover:not(:disabled) { background:#7b4255; }
+.intro-enter:disabled { opacity:.45; }
+.intro-status { min-height:17px; display:flex; align-items:center; justify-content:center; gap:7px; margin-top:16px; font-size:7px; color:var(--muted); }
+.intro-status-dot { width:3px; height:3px; border-radius:50%; background:var(--wine); animation:intro-pulse 1.5s ease-in-out infinite; }
+.intro-status-dot[data-ready=true] { animation:none; opacity:.7; }
+.intro-silent { position:absolute; left:50%; bottom:max(28px,6svh); transform:translateX(-50%); min-height:44px; padding:12px 16px; white-space:nowrap; font-size:11px; color:var(--muted); transition:color .2s; }
+.intro-silent:hover:not(:disabled) { color:var(--wine); }
+.intro-silent:disabled { opacity:.45; }
+.intro-screen[data-leaving=true] { opacity:0; pointer-events:none; }
+.intro-screen[data-leaving=true] .intro-content { transform:translateY(-24px); }
+.portfolio[data-motion=reduced] .intro-screen,.portfolio[data-motion=reduced] .intro-content,.portfolio[data-motion=reduced] .portfolio-content { transition-duration:.1s; }
+.portfolio[data-motion=reduced] .intro-moon,.portfolio[data-motion=reduced] .intro-status-dot { animation:none; }
+@keyframes intro-breathe { 0%,100% { transform:translateY(0); opacity:.85; } 50% { transform:translateY(-3px); opacity:1; } }
+@keyframes intro-pulse { 0%,100% { opacity:.25; } 50% { opacity:1; } }
+@media(max-height:520px) { .intro-content { transform:translateY(-15px); } .intro-moon { width:47px; height:45px; margin-bottom:9px; } .intro-name { margin-bottom:10px; } .intro-content h1 { font-size:25px; } .intro-enter { margin-top:17px; } .intro-status { margin-top:10px; } .intro-silent { bottom:9px; } }
 .continuity-canvas { position:fixed; inset:0; z-index:1; pointer-events:none; overflow:hidden; }
 .continuity-canvas canvas { display:block; width:100%; height:100%; }
 .sr-only { position:absolute; width:1px; height:1px; clip:rect(0,0,0,0); overflow:hidden; white-space:nowrap; }
@@ -88,6 +111,13 @@ span.motion-copy { display:inline-block; }
 .plane-caption .text-link { font:9px/1.7 var(--font-code),monospace; color:var(--wine); white-space:nowrap; }
 .mobile-project-summary { font-size:12px; line-height:1.85; color:var(--muted); margin-top:14px; max-width:480px; }
 .project-index,.work-scroll-note { display:none; }
+.tarot-playground,.tarot-selection-copy,.tarot-selection-hint { display:none; }
+.portfolio[data-scene=ready][data-motion=full][data-enhanced=true] .project-spread { display:none; }
+.tarot-category { color:var(--wine); font-size:8px; margin-bottom:16px; }
+.tarot-summary { font-size:13px; line-height:1.9; color:var(--muted); }
+.tarot-open-project { margin-top:22px; color:var(--wine); border-bottom:1px solid #92526645; gap:22px; min-height:40px; }
+.portfolio[data-card-hover=true] .tarot-playground { cursor:pointer; }
+.portfolio[data-card-dragging=true] .tarot-playground { cursor:grabbing; }
 
 .capability-section { position:relative; height:145svh; }
 .capability-stage { position:sticky; top:0; height:100svh; min-height:650px; display:flex; flex-direction:column; justify-content:center; padding:0 7vw; }
@@ -166,6 +196,12 @@ span.motion-copy { display:inline-block; }
 .dialog-bottom .text-link { font-size:10px; }
 
 @media(min-width:900px) {
+  .portfolio[data-scene=ready][data-motion=full][data-enhanced=true] .project-spread { display:none; }
+  .portfolio[data-scene=ready][data-motion=full] .tarot-playground { display:block; position:absolute; left:31%; right:0; top:13%; bottom:16%; z-index:3; cursor:default; touch-action:pan-y; }
+  .portfolio[data-scene=ready][data-card-hover=true] .tarot-playground { cursor:pointer; }
+  .portfolio[data-scene=ready][data-card-dragging=true] .tarot-playground { cursor:grabbing; }
+  .portfolio[data-scene=ready][data-motion=full] .tarot-selection-copy { display:block; position:absolute; left:3.6vw; top:45%; width:25%; max-width:340px; z-index:5; }
+  .portfolio[data-scene=ready][data-motion=full] .tarot-selection-hint { display:block; position:absolute; bottom:16%; left:69%; transform:translateX(-50%); z-index:4; color:var(--muted); font-size:8px; white-space:nowrap; pointer-events:none; }
   .portfolio[data-motion=full] .project-surface { animation:float-project 7s ease-in-out infinite; }
   .portfolio[data-motion=full] .project-plane:nth-child(2n) .project-surface { animation-delay:-2.3s; animation-duration:8.4s; }
   .portfolio[data-motion=full] .project-plane:nth-child(3n) .project-surface { animation-delay:-4.5s; animation-duration:9.1s; }
@@ -206,6 +242,20 @@ span.motion-copy { display:inline-block; }
   .contact-invitation { top:63%; }
 }
 @media(max-width:899px) {
+  .portfolio[data-scene=ready][data-motion=full] .work-section { height:230svh; }
+  .portfolio[data-scene=ready][data-motion=full] .work-stage { position:sticky; top:0; height:100svh; min-height:650px; padding:0; overflow:hidden; }
+  .portfolio[data-scene=ready][data-motion=full] .work-intro { position:absolute; left:6%; top:13%; width:88%; margin:0; }
+  .portfolio[data-scene=ready][data-motion=full] .work-current { margin-top:18px; }
+  .portfolio[data-scene=ready][data-motion=full] .tarot-selection-copy { display:block; position:absolute; left:6%; top:30%; width:85%; z-index:5; }
+  .tarot-category { display:none; }
+  .tarot-summary { font-size:11px; line-height:1.8; max-width:450px; }
+  .tarot-open-project { margin-top:8px; min-height:44px; font-size:10px; }
+  .portfolio[data-scene=ready][data-motion=full] .tarot-playground { display:block; position:absolute; inset:45% 0 15%; z-index:3; touch-action:pan-y; }
+  .portfolio[data-scene=ready][data-motion=full] .project-index { position:absolute; left:5%; right:5%; bottom:5%; display:flex; gap:12px; align-items:center; overflow-x:auto; padding:0 0 8px; z-index:6; scrollbar-width:thin; }
+  .project-index>button { display:inline-flex; gap:5px; align-items:center; padding:7px 4px; font-size:9px; border-bottom:1px solid transparent; color:var(--muted); min-height:44px; flex-shrink:0; }
+  .project-index>button[aria-current] { color:var(--wine); border-bottom-color:var(--wine); }
+  .project-index-number { font:7px var(--font-code),monospace; color:var(--wine); }
+  .portfolio[data-scene=ready][data-motion=full] .tarot-selection-hint { display:block; position:absolute; left:50%; bottom:14%; transform:translateX(-50%); z-index:4; color:var(--muted); font-size:7px; white-space:nowrap; pointer-events:none; }
   .site-header { padding:0 24px; }
   .home-section { height:100svh; min-height:680px; }
   .home-stage { position:relative; min-height:680px; }
@@ -364,6 +414,8 @@ span.motion-copy { display:inline-block; }
   .portfolio[data-enhanced=false] .narrative-section,.portfolio[data-enhanced=false] .capability-section { height:100svh; }
 }
 @media print {
+  .intro-screen { display:none!important; }
+  .portfolio-content { opacity:1!important; }
   .site-header,.experience-controls,.home-section,.continuity-canvas,.about-visual,.project-index,.project-dialog,.narrative-section,.capability-section { display:none!important; }
   .section-shell,.work-stage { padding:25px; }
   .work-section,.connect-section { height:auto!important; }

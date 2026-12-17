@@ -12,6 +12,8 @@ import { chapters, findProject, interests, profile, projects, readingCopy, type 
 import type { ReadingSceneState } from "./ReadingScene";
 import HeroArtwork from "./HeroArtwork";
 import TextMotion from "./TextMotion";
+import IntroScreen from "./IntroScreen";
+import { createJourneyStops, phaseAtScroll, type JourneyStop } from "./scrollJourney";
 
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 const ReadingScene = dynamic(() => import("./ReadingScene"), { ssr: false });
@@ -24,11 +26,12 @@ export default function Portfolio() {
   const work = useRef<HTMLElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const story = useRef<HTMLDivElement>(null);
+  const main = useRef<HTMLElement>(null);
   const lenis = useRef<Lenis | null>(null);
   const triggerButton = useRef<HTMLElement | null>(null);
   const projectScroll = useRef<number | null>(null);
   const audio = useRef<AudioContext | null>(null);
-  const scene = useRef<ReadingSceneState>({ phase: 0, work: 0, chapter: 0, burst: 0, velocity: 0, paused: false });
+  const scene = useRef<ReadingSceneState>({ phase: 0, work: 0, selected: 0, chapter: 0, burst: 0, velocity: 0, paused: false });
   const [motion, setMotion] = useState<boolean | null>(null);
   const [activeSection, setActiveSection] = useState<string>("home");
   const [chapter, setChapter] = useState(0);
@@ -38,7 +41,31 @@ export default function Portfolio() {
   const [soundOn, setSoundOn] = useState(false);
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState("");
+  const [introPhase, setIntroPhase] = useState<"waiting" | "leaving" | "entered">("waiting");
+  const [entryReady, setEntryReady] = useState(false);
+  const [scenePrepared, setScenePrepared] = useState(false);
+  const introEntered = introPhase === "entered";
+  const introRevealing = introPhase !== "waiting";
   const textMotion = motion === true;
+
+  useEffect(() => {
+    if (introEntered) return;
+    // A failed or slow WebGL setup must never trap visitors on the welcome screen.
+    const fallback = window.setTimeout(() => setEntryReady(true), 6500);
+    return () => window.clearTimeout(fallback);
+  }, [introEntered]);
+
+  useEffect(() => {
+    if (motion === null || motion && !scenePrepared) return;
+    let cancelled = false;
+    void document.fonts.ready.then(() => { if (!cancelled) setEntryReady(true); });
+    return () => { cancelled = true; };
+  }, [motion, scenePrepared]);
+
+  const finishIntro = useCallback(() => {
+    setIntroPhase("entered");
+    requestAnimationFrame(() => main.current?.focus({ preventScroll: true }));
+  }, []);
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -95,10 +122,18 @@ export default function Portfolio() {
     return () => { gsap.ticker.remove(tick); scroller.destroy(); lenis.current = null; };
   }, [motion]);
 
+  useEffect(() => {
+    if (!introEntered || activeProject) lenis.current?.stop(); else lenis.current?.start();
+  }, [motion, introEntered, activeProject]);
+
+  useGSAP(() => {
+    if (!motion || !introRevealing) return;
+    gsap.from(".hero-role, .hero-title", { y: 12, opacity: 0, duration: .95, stagger: .09, ease: "power2.out" });
+  }, { scope: root, dependencies: [motion, introRevealing], revertOnUpdate: true });
+
   useGSAP(() => {
     if (!motion) { scene.current.phase = 0; return; }
     const media = gsap.matchMedia();
-    gsap.from(".hero-role, .hero-title", { y: 12, opacity: 0, duration: .95, stagger: .09, ease: "power2.out", delay: .1 });
     gsap.utils.toArray<HTMLElement>("[data-reveal]").forEach(element => {
       gsap.from(element, { y: 20, opacity: 0, duration: .8, ease: "power2.out", scrollTrigger: { trigger: element, start: "top 92%", once: true } });
     });
@@ -107,23 +142,13 @@ export default function Portfolio() {
         .fromTo(element, { y: 22, opacity: 0 }, { y: 0, opacity: 1, duration: .24, ease: "power2.out" }, 0)
         .to(element, { y: -22, opacity: 0, duration: .2, ease: "power2.in" }, .8);
     });
-    let anchors = { story: 0, work: 0, workEnd: 0, skills: 0, about: 0, connect: 0 };
+    let journey: JourneyStop[] = [];
     const measure = () => {
       const top = (id: string) => { const element = document.getElementById(id); return element ? element.getBoundingClientRect().top + window.scrollY : 0; };
-      anchors = { story: top("introduction"), work: top("work"), workEnd: top("work") + (work.current?.offsetHeight ?? 0) - innerHeight, skills: top("perspectives"), about: top("about"), connect: top("connect") };
+      journey = createJourneyStops({ story: top("introduction"), work: top("work"), workEnd: top("work") + (work.current?.offsetHeight ?? 0) - innerHeight, skills: top("perspectives"), about: top("about"), connect: top("connect") }, innerHeight);
     };
-    const unit = (value: number, start: number, end: number) => gsap.utils.clamp(0, 1, (value - start) / Math.max(1, end - start));
-    const goPhase = gsap.quickTo(scene.current, "phase", { duration: .48, ease: "power2.out" });
     const updatePhase = () => {
-      const y = window.scrollY;
-      let phase = unit(y, 0, anchors.story);
-      if (y >= anchors.story) phase = 1 + unit(y, anchors.story + innerHeight * .45, anchors.work);
-      if (y >= anchors.work) phase = 2 + .16 * unit(y, anchors.work, anchors.workEnd);
-      if (y >= anchors.workEnd) phase = 2.16 + .84 * unit(y, anchors.workEnd, anchors.skills - innerHeight * .1);
-      if (y >= anchors.skills + innerHeight * .2) phase = 3 + unit(y, anchors.skills + innerHeight * .2, anchors.about - innerHeight * .15);
-      if (y >= anchors.about) phase = 4 + .4 * unit(y, anchors.about, anchors.connect - innerHeight * .75);
-      if (y >= anchors.connect - innerHeight * .75) phase = 4.4 + .6 * unit(y, anchors.connect - innerHeight * .75, anchors.connect - innerHeight * .12);
-      goPhase(phase);
+      scene.current.phase = phaseAtScroll(window.scrollY, journey);
     };
     measure();
     ScrollTrigger.create({ start: 0, end: () => ScrollTrigger.maxScroll(window), onUpdate: self => { updatePhase(); scene.current.velocity = gsap.utils.clamp(-1, 1, self.getVelocity() / 2000); }, onRefresh: () => { measure(); updatePhase(); } });
@@ -155,7 +180,7 @@ export default function Portfolio() {
           plane.inert = distance > .6;
         });
         const next = Math.max(0, Math.min(projects.length - 1, Math.round(cursor)));
-        if (next !== previous) { previous = next; setActiveIndex(next); }
+        if (next !== previous && root.current?.dataset.scene !== "ready") { previous = next; setActiveIndex(next); }
       };
       const projectTrigger = ScrollTrigger.create({ trigger: work.current, start: "top top", end: "bottom bottom", onUpdate: self => draw(self.progress), onRefresh: self => draw(self.progress), invalidateOnRefresh: true });
       draw(projectTrigger.progress);
@@ -179,19 +204,20 @@ export default function Portfolio() {
   }, { scope: root, dependencies: [chapter, motion], revertOnUpdate: true });
 
   useGSAP(() => {
+    scene.current.selected = activeIndex;
     if (!motion) return;
     gsap.fromTo(".project-plane.is-selected [data-project-copy]", { y: 14, opacity: 0 }, { y: 0, opacity: 1, duration: .55, stagger: .06, ease: "power2.out" });
   }, { scope: root, dependencies: [activeIndex, motion], revertOnUpdate: true });
 
   useEffect(() => {
     const element = dialog.current;
-    if (!element) return;
+    if (!element || !introEntered) return;
     if (!activeProject) { if (element.open) element.close(); return; }
     if (!element.open) element.showModal();
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden"; lenis.current?.stop(); scene.current.paused = true;
     return () => { document.body.style.overflow = previous; lenis.current?.start(); scene.current.paused = false; if (element.open) element.close(); triggerButton.current?.focus({ preventScroll: true }); };
-  }, [activeProject]);
+  }, [activeProject, introEntered]);
 
   useEffect(() => () => { void audio.current?.close(); }, []);
 
@@ -207,6 +233,7 @@ export default function Portfolio() {
   };
   const selectProject = (index: number) => {
     setActiveIndex(index);
+    if (motion && root.current?.dataset.scene === "ready") return;
     if (motion && window.matchMedia("(min-width: 900px)").matches && work.current) {
       const top = work.current.getBoundingClientRect().top + window.scrollY;
       scrollTo(top + index / (projects.length - 1) * (work.current.offsetHeight - window.innerHeight));
@@ -248,15 +275,24 @@ export default function Portfolio() {
   };
 
   return (
-    <div ref={root} className="portfolio" data-motion={motion === false ? "reduced" : "full"} data-enhanced={motion !== null}>
+    <div ref={root} className="portfolio" data-motion={motion === false ? "reduced" : "full"} data-enhanced={motion !== null} data-intro={introPhase}>
+      {!introEntered && <IntroScreen ready={entryReady} leaving={introPhase === "leaving"} motion={motion === true} onEntered={finishIntro} onEnter={sound => { setIntroPhase("leaving"); if (sound) void toggleSound(); }} />}
+      <noscript><style>{`.intro-screen{display:none!important}.portfolio-content{opacity:1!important}`}</style></noscript>
+      <div className="portfolio-content" inert={motion !== null && !introEntered} aria-hidden={motion !== null && !introEntered ? true : undefined}>
       <a className="skip-link" href="#about">Skip the visual introduction</a>
       <header className="site-header">
         <a href="#home" className="site-mark" aria-label="Wai Yee — home" onClick={event => navigate(event, "home")}><Moon size={25} strokeWidth={1.15} /></a>
         <nav className="primary-nav" id="primary-navigation" aria-label="Main navigation">{sectionNames.map(name => <a key={name} href={`#${name}`} aria-current={activeSection === name ? "location" : undefined} onClick={event => navigate(event, name)}>{name}</a>)}</nav>
 
       </header>
-      <ReadingScene state={scene} motion={motion === true} />
-      <main>
+      <ReadingScene state={scene} motion={motion === true} onReady={() => { ScrollTrigger.refresh(); setScenePrepared(true); }} onUnavailable={() => setScenePrepared(true)} onSelectProject={(index, open) => {
+        setActiveIndex(index);
+        if (open) {
+          const target = root.current?.querySelector<HTMLElement>(".tarot-open-project");
+          if (target) openProject(projects[index], target);
+        }
+      }} />
+      <main ref={main} tabIndex={-1}>
         <section ref={home} id="home" className="home-section" aria-labelledby="home-title"><div className="home-stage">
           <div className="hero-art-fallback" aria-hidden="true"><HeroArtwork /></div>
           <div className="hero-intro"><TextMotion className="hero-role micro" text={readingCopy.hero.role} motion={textMotion} mode="hero" /><TextMotion as="h1" id="home-title" className="hero-title" text={readingCopy.hero.lines} motion={textMotion} mode="hero" detail="chars" /></div>
@@ -267,6 +303,9 @@ export default function Portfolio() {
 
         <section ref={work} id="work" className="work-section" aria-labelledby="work-title"><div className="work-stage">
           <div className="work-intro"><TextMotion as="h2" id="work-title" text={readingCopy.work} motion={textMotion} mode="stage" trigger="#work" detail="chars" /><div className="work-current" aria-live="polite"><TextMotion as="span" key={activeIndex} className="micro" text={`${projects[activeIndex].number} / ${String(projects.length).padStart(2, "0")} — ${projects[activeIndex].title}`} motion={textMotion} mode="stage" trigger="#work" /></div></div>
+          <div className="tarot-playground" data-tarot-playground aria-hidden="true" />
+          <div className="tarot-selection-copy" key={projects[activeIndex].id}><p className="micro tarot-category">{projects[activeIndex].category}</p><p className="tarot-summary">{projects[activeIndex].summary}</p><button type="button" className="text-link tarot-open-project" onClick={event => openProject(projects[activeIndex], event.currentTarget)}>explore {projects[activeIndex].title} <ArrowUpRight size={14} /></button></div>
+          <p className="tarot-selection-hint micro">choose a card · select again to open</p>
           <div className="project-spread">{projects.map((project, index) => <article id={`project-${project.id}`} key={project.id} className={`project-plane ${activeIndex === index ? "is-selected" : ""}`}><div className="project-surface">
             <button type="button" className="plane-art" aria-label={`View ${project.title} project details`} onClick={event => openProject(project, event.currentTarget)} onMouseMove={tilt} onMouseLeave={event => { event.currentTarget.style.setProperty("--tilt-x", "0deg"); event.currentTarget.style.setProperty("--tilt-y", "0deg"); }}><Image src={project.cover.src} alt={project.cover.alt} width={1440} height={900} sizes="(max-width: 700px) 92vw, (max-width: 899px) 46vw, 50vw" loading="lazy" /><span className="plane-open"><ArrowUpRight size={19} strokeWidth={1.3} /></span></button>
             <div className="plane-caption"><div><h3 data-project-copy>{project.title}</h3><p data-project-copy>{project.category}</p></div><button type="button" className="text-link" data-project-copy onClick={event => openProject(project, event.currentTarget)}>view project <ArrowUpRight size={12} /></button></div><TextMotion className="mobile-project-summary" text={project.summary} motion={textMotion} />
@@ -304,6 +343,7 @@ export default function Portfolio() {
       <dialog ref={dialog} className="project-dialog" aria-labelledby="project-title" data-lenis-prevent onCancel={event => { event.preventDefault(); closeProject(); }} onClick={event => { if (event.target === event.currentTarget) closeProject(); }}>
         {activeProject && <div className="project-dialog-content"><header className="dialog-header"><span className="micro">selected work / {activeProject.number}</span><button className="dialog-close text-link" type="button" onClick={closeProject}>close <X size={17} strokeWidth={1.3} /></button></header><div className="dialog-project-title"><div><p className="micro arcana-label">{activeProject.arcana}</p><h2 id="project-title">{activeProject.title}</h2></div><span className="micro">{activeProject.year}</span></div><p className="dialog-summary">{activeProject.summary}</p><dl className="project-facts"><div><dt>My role</dt><dd>{activeProject.role}</dd></div><div><dt>Tools & technologies</dt><dd>{activeProject.stack.join(" · ")}</dd></div></dl><p className="dialog-contribution">{activeProject.contribution}</p><div className="project-real-links">{activeProject.links.map(link => <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className="text-link">{link.label}<ArrowUpRight size={14} /></a>)}</div><figure className="detail-gallery"><Image src={activeProject.images[galleryIndex].src} alt={activeProject.images[galleryIndex].alt} width={1600} height={1000} sizes="(max-width: 700px) 95vw, 80vw" /><figcaption><span>{activeProject.images[galleryIndex].alt}</span><span className="gallery-controls"><button className="icon-button" type="button" aria-label="Previous screenshot" disabled={galleryIndex === 0} onClick={() => setGalleryIndex(galleryIndex - 1)}><ArrowLeft size={16} /></button><span className="micro">{galleryIndex + 1} / {activeProject.images.length}</span><button className="icon-button" type="button" aria-label="Next screenshot" disabled={galleryIndex === activeProject.images.length - 1} onClick={() => setGalleryIndex(galleryIndex + 1)}><ArrowRight size={16} /></button></span></figcaption></figure><div className="dialog-bottom"><span className="micro">A project from the collection.</span><button type="button" className="text-link" onClick={closeProject}>back to the collection <ArrowLeft size={13} /></button></div></div>}
       </dialog>
+      </div>
     </div>
   );
 }

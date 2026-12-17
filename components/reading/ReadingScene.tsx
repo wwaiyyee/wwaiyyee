@@ -4,14 +4,16 @@ import { useEffect, useRef, type RefObject } from "react";
 import gsap from "gsap";
 import * as THREE from "three";
 import { buildReadingParticles, createGlyphAtlas } from "./particleGeometry";
+import { createArcanaWorld } from "./ArcanaWorld";
+import { followPhase } from "./scrollJourney";
 
-export type ReadingSceneState = { phase: number; work: number; chapter: number; burst: number; velocity: number; paused: boolean };
+export type ReadingSceneState = { phase: number; work: number; selected: number; chapter: number; burst: number; velocity: number; paused: boolean };
 
 const vertexShader = `
   attribute vec2 aUv;
   attribute vec4 aData;
   attribute vec3 aRandom, aEye, aCards, aCode, aCamera, aCompass, aFlight;
-  uniform float uPhase, uTime, uPointSize, uDpr, uHover, uBurstAge, uVelocity, uWork, uChapter, uEnter;
+  uniform float uPhase, uTime, uPointSize, uDpr, uHover, uBurstAge, uVelocity, uWork, uChapter, uEnter, uPresence, uReveal;
   uniform vec2 uArtwork, uOffset, uView, uPointer, uBurstOrigin;
   varying vec2 vUv;
   varying float vAlpha, vGlyph, vMorph;
@@ -100,7 +102,8 @@ const vertexShader = `
     pos.z+=sin(t*.55+seed)*.1*vMorph;
     pos.xy+=aRandom.xy*clamp(abs(uVelocity),0.,1.)*.12*vMorph;
     float sparse=mix(1.,step(aData.w,.19),vMorph);
-    vAlpha=alpha*sparse*uEnter*(.94+.06*sin(t*1.1+seed));
+    pos+=aRandom*(1.-uReveal)*.4;
+    vAlpha=alpha*sparse*uEnter*uPresence*uReveal*(.94+.06*sin(t*1.1+seed));
     gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
     gl_PointSize=mix(uPointSize,7.,vMorph)*uDpr*(1.+push*.28+wave*.2);
   }
@@ -128,111 +131,161 @@ const fragmentShader = `
   }
 `;
 
-const formForPhase = (phase: number) => phase < .7 ? "hand-and-cards" : phase < 1.5 ? "eye" : phase < 2.5 ? "tarot-fan" : phase < 3.35 ? "code-orbits" : phase < 3.9 ? "camera" : phase < 4.6 ? "personal-symbol" : "paper-plane";
+const formForPhase = (phase: number) => phase < .65 ? 'hand-and-cards' : phase < 1.65 ? 'observation-lens' : phase < 2.6 ? 'tarot-selection' : phase < 3.65 ? 'astrolabe' : phase < 4.65 ? 'personal-objects' : 'paper-plane';
+type Props = { state: RefObject<ReadingSceneState>; motion: boolean; onReady: () => void; onUnavailable: () => void; onSelectProject: (index: number, open: boolean) => void };
 
-/** The source is sampled into glyph particles. The animated scene has no textured image mesh. */
-export default function ReadingScene({ state, motion }: { state: RefObject<ReadingSceneState>; motion: boolean }) {
-  const host = useRef<HTMLDivElement>(null);
+/** One continuous world, six camera stops, and a raycastable project-card spread. */
+export default function ReadingScene({ state, motion, onReady, onUnavailable, onSelectProject }: Props) {
+  const host = useRef<HTMLDivElement>(null), select = useRef(onSelectProject), readyCallback = useRef(onReady), unavailableCallback = useRef(onUnavailable);
+  useEffect(() => { select.current = onSelectProject; readyCallback.current = onReady; unavailableCallback.current = onUnavailable; }, [onSelectProject, onReady, onUnavailable]);
   useEffect(() => {
     const element = host.current;
     if (!element || !motion) return;
     let cancelled = false, cleanup = () => {};
-    const portfolio = element.closest(".portfolio");
+    const portfolio = element.closest('.portfolio');
     async function start() {
       if (!element) return;
       let renderer: THREE.WebGLRenderer | undefined, source: THREE.Texture | undefined;
+      let world: ReturnType<typeof createArcanaWorld> | undefined;
       try {
-        renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, powerPreference: "high-performance" });
+        renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' });
         renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.setClearColor(0, 0);
-        source = await new THREE.TextureLoader().loadAsync("/reading/hero-reference.webp");
+        source = await new THREE.TextureLoader().loadAsync('/reading/hero-reference.webp');
         await document.fonts.ready;
         if (cancelled) { source.dispose(); renderer.dispose(); return; }
         source.minFilter = THREE.LinearFilter; source.magFilter = THREE.LinearFilter;
-        let small = innerWidth < 760;
-        const sampled = buildReadingParticles(source.image as HTMLImageElement, small);
-        const glyphs = createGlyphAtlas();
-        const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera(-8, 8, 5, -5, .1, 100);
-        camera.position.z = 20;
-        const uniforms = {
-          uMap: { value: source }, uGlyphs: { value: glyphs }, uInk: { value: new THREE.Color("#98435d") },
+        let small = innerWidth < 900;
+        const sampled = buildReadingParticles(source.image as HTMLImageElement, small), glyphs = createGlyphAtlas();
+        world = createArcanaWorld(glyphs, small);
+        const shared = {
+          uMap: { value: source }, uGlyphs: { value: glyphs }, uInk: { value: new THREE.Color('#98435d') },
           uCell: { value: new THREE.Vector2(sampled.step / sampled.width, sampled.step / sampled.height) }, uTileAspect: { value: new THREE.Vector2(1, 1) },
-          uPhase: { value: 0 }, uTime: { value: 0 }, uPointSize: { value: 5 }, uDpr: { value: 1 },
+          uTime: { value: 0 }, uPointSize: { value: 5 }, uDpr: { value: 1 },
           uArtwork: { value: new THREE.Vector2(16, 10.667) }, uOffset: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2(16, 10) },
           uPointer: { value: new THREE.Vector2(-100, -100) }, uHover: { value: 0 }, uBurstOrigin: { value: new THREE.Vector2() }, uBurstAge: { value: 100 },
           uVelocity: { value: 0 }, uWork: { value: 0 }, uChapter: { value: 0 }, uEnter: { value: 0 },
         };
-        const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, transparent: true, depthWrite: false, depthTest: false, uniforms });
-        const particles = new THREE.Points(sampled.geometry, material); particles.frustumCulled = false; scene.add(particles);
-        const pointer = new THREE.Vector2(-100, -100), easedPointer = pointer.clone();
+        const presence = [1, .55, 0, .23, .35, 0];
+        world.stages.forEach((stage, i) => {
+          const uniforms = { ...shared, uPhase: { value: i === 4 ? 4.1 : i }, uPresence: { value: presence[i] }, uReveal: world!.reveals[i] };
+          const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, transparent: true, depthWrite: false, depthTest: true, uniforms });
+          const particles = new THREE.Points(sampled.geometry, material); particles.frustumCulled = false; stage.add(particles);
+        });
+        const pointer = new THREE.Vector2(-100, -100), easedPointer = pointer.clone(), ndc = new THREE.Vector2();
         let viewHeight = 10, lastFrame = -1, lastMove = -10, burstTime = -100, burstValue = state.current.burst, lost = false, ready = false;
-        let elapsed = 0, lastTick = -1, form = "", chapter = state.current.chapter;
+        let elapsed = 0, lastTick = -1, lastStats = -1, form = '', chapter = state.current.chapter;
+        let layoutFrame = 0;
+        const follower = { value: state.current.phase, velocity: 0 };
+        let drag: { index: number; id: number; x: number; moved: boolean; target: HTMLElement } | null = null;
         const resize = () => {
           if (!element || !renderer) return;
           const { width, height } = element.getBoundingClientRect(); if (!width || !height) return;
-          small = width < 760;
+          small = width < 900;
           const dpr = Math.min(devicePixelRatio, small ? 1.25 : 1.5);
-          renderer.setPixelRatio(dpr); renderer.setSize(width, height, false);
+          renderer.setPixelRatio(dpr); renderer.setSize(width, height, false); world?.resize(width, height, dpr);
           viewHeight = 16 * height / width;
-          camera.top = viewHeight / 2; camera.bottom = -viewHeight / 2; camera.updateProjectionMatrix();
           const artWidth = small ? 19.3 : 16, artHeight = small ? artWidth / 1.5 : viewHeight;
-          uniforms.uArtwork.value.set(artWidth, artHeight);
-          uniforms.uOffset.value.set(small ? -1 : 0, small ? -viewHeight * .11 : 0);
-          uniforms.uView.value.set(16, viewHeight);
-          const xScale = artWidth / 16 * width / sampled.width, yScale = artHeight / viewHeight * height / sampled.height;
-          const largest = Math.max(xScale, yScale);
-          uniforms.uPointSize.value = sampled.step * largest * 1.02;
-          uniforms.uTileAspect.value.set(xScale / largest, yScale / largest);
-          uniforms.uDpr.value = dpr;
+          shared.uArtwork.value.set(artWidth, artHeight); shared.uOffset.value.set(small ? -1 : 0, small ? -viewHeight * .11 : 0);
+          shared.uView.value.set(16, viewHeight);
+          const xScale = artWidth / 16 * width / sampled.width, yScale = artHeight / viewHeight * height / sampled.height, largest = Math.max(xScale, yScale);
+          shared.uPointSize.value = sampled.step * largest * 1.02; shared.uTileAspect.value.set(xScale / largest, yScale / largest); shared.uDpr.value = dpr;
         };
-        const locate = (event: PointerEvent) => pointer.set((event.clientX / innerWidth - .5) * 16, (.5 - event.clientY / innerHeight) * viewHeight);
-        const onPointer = (event: PointerEvent) => { if (event.pointerType === "mouse") { const first = pointer.x < -50; locate(event); if (first) easedPointer.copy(pointer); lastMove = elapsed; } };
-        const onLeave = () => { lastMove = -10; };
+        const locate = (event: PointerEvent) => {
+          const bounds = element.getBoundingClientRect();
+          ndc.set((event.clientX - bounds.left) / bounds.width * 2 - 1, 1 - (event.clientY - bounds.top) / bounds.height * 2);
+          pointer.set(ndc.x * 8, ndc.y * viewHeight / 2);
+        };
+        const inSpread = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest('[data-tarot-playground]'));
+        const release = (event?: PointerEvent) => {
+          if (!drag || event && event.pointerId !== drag.id) return;
+          if (event?.type === 'pointerup' && !drag.moved) { select.current(drag.index, drag.index === state.current.selected); element.dataset.lastInteraction = 'select-card'; }
+          if (drag.target.hasPointerCapture(drag.id)) drag.target.releasePointerCapture(drag.id);
+          drag = null; world?.release(); portfolio?.removeAttribute('data-card-dragging');
+        };
+        const onPointer = (event: PointerEvent) => {
+          if (state.current.paused) return;
+          if (event.pointerType === 'mouse' || drag) {
+            const first = pointer.x < -50; locate(event); if (first) easedPointer.copy(pointer); lastMove = elapsed;
+            if (drag && drag.id === event.pointerId) {
+              const dx = event.clientX - drag.x; drag.moved ||= Math.abs(dx) > 7;
+              world?.drag(drag.index, THREE.MathUtils.clamp(dx / innerWidth * 8, -1.2, 1.2));
+            } else {
+              const index = inSpread(event.target) ? world?.pick(ndc) ?? -1 : -1;
+              world?.hover(index); portfolio?.setAttribute('data-card-hover', index >= 0 ? 'true' : 'false');
+            }
+          }
+        };
+        const onLeave = () => { lastMove = -10; world?.hover(-1); portfolio?.removeAttribute('data-card-hover'); };
+        const onBlur = () => { release(); onLeave(); };
         const onDown = (event: PointerEvent) => {
-          if ((event.target as HTMLElement).closest("a,button,dialog,input")) return;
-          locate(event); uniforms.uBurstOrigin.value.copy(pointer); burstTime = elapsed;
+          if (event.button !== 0 || state.current.paused || !(event.target instanceof Element) || event.target.closest('a,button,dialog,input')) return;
+          locate(event);
+          const index = inSpread(event.target) ? world?.pick(ndc) ?? -1 : -1;
+          if (index >= 0 && event.target instanceof HTMLElement) {
+            drag = { index, id: event.pointerId, x: event.clientX, moved: false, target: event.target };
+            event.target.setPointerCapture(event.pointerId); portfolio?.setAttribute('data-card-dragging', 'true');
+          } else { shared.uBurstOrigin.value.copy(pointer); burstTime = elapsed; }
         };
-        const onLost = (event: Event) => { event.preventDefault(); lost = true; portfolio?.removeAttribute("data-scene"); };
-        renderer.domElement.setAttribute("aria-hidden", "true"); element.appendChild(renderer.domElement);
-        element.dataset.particleCount = String(sampled.count); element.dataset.particleGroups = sampled.groups.join(",");
-        renderer.domElement.addEventListener("webglcontextlost", onLost);
-        window.addEventListener("pointermove", onPointer, { passive: true }); window.addEventListener("pointerdown", onDown, { passive: true });
-        document.documentElement.addEventListener("pointerleave", onLeave);
+        const onLost = (event: Event) => { event.preventDefault(); lost = true; release(); portfolio?.removeAttribute('data-scene'); };
+        const onRestored = () => { lost = false; ready = false; };
+        renderer.domElement.setAttribute('aria-hidden', 'true'); element.appendChild(renderer.domElement);
+        element.dataset.particleCount = String(sampled.count); element.dataset.particleGroups = sampled.groups.join(',');
+        element.dataset.renderMode = 'particles-only'; element.dataset.particleObjects = String(world.particleObjects);
+        element.dataset.worldParticleCount = String(world.particleCount);
+        renderer.domElement.addEventListener('webglcontextlost', onLost); renderer.domElement.addEventListener('webglcontextrestored', onRestored);
+        window.addEventListener('pointermove', onPointer, { passive: true }); window.addEventListener('pointerdown', onDown, { passive: true });
+        window.addEventListener('pointerup', release); window.addEventListener('pointercancel', release); window.addEventListener('blur', onBlur);
+        document.documentElement.addEventListener('pointerleave', onLeave);
         const observer = new ResizeObserver(resize); observer.observe(element); resize();
         const render = (time: number) => {
           const delta = lastTick < 0 ? 0 : Math.min(time - lastTick, .05); lastTick = time;
-          if (cancelled || lost || document.hidden || state.current.paused || !renderer) return;
+          if (cancelled || lost || document.hidden || state.current.paused || !renderer || !world) return;
           elapsed += delta;
           if (small && lastFrame >= 0 && time - lastFrame < 1 / 30) return;
-          lastFrame = time;
-          const phase = state.current.phase;
-          easedPointer.lerp(pointer, .16); uniforms.uPointer.value.copy(easedPointer);
-          uniforms.uHover.value = THREE.MathUtils.lerp(uniforms.uHover.value, elapsed - lastMove < .25 ? 1 : 0, .065);
-          if (burstValue !== state.current.burst) { burstValue = state.current.burst; burstTime = elapsed; uniforms.uBurstOrigin.value.set(0, -viewHeight * .1); }
-          chapter = THREE.MathUtils.lerp(chapter, state.current.chapter, .06); uniforms.uChapter.value = chapter;
-          uniforms.uBurstAge.value = elapsed - burstTime;
-          uniforms.uPhase.value = phase; uniforms.uTime.value = elapsed;
-          uniforms.uWork.value = state.current.work; uniforms.uVelocity.value = state.current.velocity;
-          state.current.velocity *= .94;
-          uniforms.uEnter.value = THREE.MathUtils.smoothstep(elapsed, 0, 1.25);
-          renderer.render(scene, camera);
-          if (!ready && elapsed > .06) { portfolio?.setAttribute("data-scene", "ready"); ready = true; }
-          const nextForm = formForPhase(phase);
-          if (nextForm !== form) { form = nextForm; element.dataset.form = form; }
-          const phaseLabel = phase.toFixed(2);
-          if (element.dataset.phase !== phaseLabel) element.dataset.phase = phaseLabel;
+          const firstFrame = lastFrame < 0;
+          const frameDelta = firstFrame ? delta : Math.min(time - lastFrame, .08); lastFrame = time;
+          if (firstFrame) { follower.value = state.current.phase; follower.velocity = 0; }
+          const phase = followPhase(follower, state.current.phase, frameDelta);
+          if (phase < 1.9 || phase > 2.3) release();
+          easedPointer.lerp(pointer, 1 - Math.exp(-frameDelta * 10)); shared.uPointer.value.copy(easedPointer);
+          shared.uHover.value = THREE.MathUtils.lerp(shared.uHover.value, elapsed - lastMove < .25 ? 1 : 0, 1 - Math.exp(-frameDelta * 5));
+          if (burstValue !== state.current.burst) { burstValue = state.current.burst; burstTime = elapsed; shared.uBurstOrigin.value.set(0, -viewHeight * .1); }
+          chapter = THREE.MathUtils.lerp(chapter, state.current.chapter, 1 - Math.exp(-frameDelta * 4)); shared.uChapter.value = chapter;
+          shared.uBurstAge.value = elapsed - burstTime; shared.uTime.value = elapsed;
+          shared.uWork.value = state.current.work; shared.uVelocity.value = state.current.velocity; state.current.velocity *= Math.exp(-frameDelta * 3.7);
+          shared.uEnter.value = THREE.MathUtils.smoothstep(elapsed, 0, 1.25);
+          world.update({ time: elapsed, delta: frameDelta, phase, work: state.current.work, selected: state.current.selected, chapter: state.current.chapter, viewHeight, small, pointer: easedPointer, pointerStrength: shared.uHover.value, burstAge: elapsed - burstTime, burstOrigin: shared.uBurstOrigin.value });
+          renderer.render(world.scene, world.camera);
+          if (!ready && elapsed > .06) {
+            portfolio?.setAttribute('data-scene', 'ready'); ready = true;
+            layoutFrame = requestAnimationFrame(() => { if (!cancelled) readyCallback.current(); });
+          }
+          const nextForm = formForPhase(phase); if (nextForm !== form) { form = nextForm; element.dataset.form = form; }
+          if (elapsed - lastStats >= .1) {
+            element.dataset.phase = phase.toFixed(2);
+            element.dataset.targetPhase = state.current.phase.toFixed(2);
+            element.dataset.cameraPosition = world.camera.position.toArray().map(value => value.toFixed(2)).join(',');
+            element.dataset.selectedCard = String(state.current.selected); lastStats = elapsed;
+          }
         };
-        render(0); gsap.ticker.add(render);
         cleanup = () => {
-          gsap.ticker.remove(render); observer.disconnect();
-          window.removeEventListener("pointermove", onPointer); window.removeEventListener("pointerdown", onDown); document.documentElement.removeEventListener("pointerleave", onLeave);
-          renderer?.domElement.removeEventListener("webglcontextlost", onLost); renderer?.domElement.remove();
-          sampled.geometry.dispose(); material.dispose(); glyphs.dispose(); source?.dispose(); renderer?.dispose();
-          portfolio?.removeAttribute("data-scene"); delete element.dataset.particleCount; delete element.dataset.particleGroups; delete element.dataset.form; delete element.dataset.phase;
+          release(); gsap.ticker.remove(render); observer.disconnect(); cancelAnimationFrame(layoutFrame);
+          window.removeEventListener('pointermove', onPointer); window.removeEventListener('pointerdown', onDown); window.removeEventListener('pointerup', release); window.removeEventListener('pointercancel', release); window.removeEventListener('blur', onBlur);
+          document.documentElement.removeEventListener('pointerleave', onLeave);
+          renderer?.domElement.removeEventListener('webglcontextlost', onLost); renderer?.domElement.removeEventListener('webglcontextrestored', onRestored); renderer?.domElement.remove();
+          world?.dispose(); source?.dispose(); glyphs.dispose(); renderer?.dispose();
+          portfolio?.removeAttribute('data-scene'); portfolio?.removeAttribute('data-card-hover'); portfolio?.removeAttribute('data-card-dragging');
+          for (const key of ['particleCount', 'particleGroups', 'form', 'phase', 'targetPhase', 'cameraPosition', 'selectedCard', 'lastInteraction', 'renderMode', 'particleObjects', 'worldParticleCount']) delete element.dataset[key];
         };
-      } catch { source?.dispose(); renderer?.dispose(); portfolio?.removeAttribute("data-scene"); }
+        // Compile every chapter's materials before starting the scroll journey.
+        // The original artwork remains visible while the GPU prepares the scene.
+        await renderer.compileAsync(world.scene, world.camera);
+        if (cancelled) { cleanup(); return; }
+        render(0); gsap.ticker.add(render);
+      } catch { cleanup(); world?.dispose(); source?.dispose(); renderer?.dispose(); portfolio?.removeAttribute('data-scene'); if (!cancelled) unavailableCallback.current(); }
     }
     void start();
     return () => { cancelled = true; cleanup(); };
   }, [motion, state]);
-  return <div className="continuity-canvas" ref={host} style={{ position: "fixed", inset: 0, zIndex: 1, pointerEvents: "none", overflow: "hidden" }} aria-hidden="true" />;
+  return <div className="continuity-canvas" ref={host} aria-hidden="true" />;
 }
